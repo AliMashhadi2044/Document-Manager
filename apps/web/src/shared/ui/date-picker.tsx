@@ -574,11 +574,19 @@ function CalendarPanel({
             </button>
           ))
         ) : (
+          /*
+            «امروز» دکمهٔ دیده‌شونده‌ای است و نه یک تراشهٔ خاکستری کنار بقیه.
+
+            تاریخ فاکتور دیگر خودش روی امروز نمی‌نشیند (کاربر باید تاریخِ برگه را
+            ببیند و بزند)؛ پس همان یک موردی که واقعاً امروز است، باید با یک کلیک
+            به دست بیاید، وگرنه کاربر هر روز تقویم را دستی می‌گردد.
+          */
           <button
             type="button"
             onClick={() => onPick(today)}
-            className="rounded-md bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
           >
+            <Icon name="calendar" size={13} />
             امروز
           </button>
         )}

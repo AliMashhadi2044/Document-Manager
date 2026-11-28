@@ -188,6 +188,7 @@ export function Select({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const updatePrefs = savePrefs;
 
@@ -243,6 +244,37 @@ export function Select({
   useEffect(() => {
     setActiveIndex(0);
   }, [query, open]);
+
+  /*
+    ردیف فعال همیشه در دید می‌ماند — فهرست خودش می‌رود پایین.
+
+    فوکوس روی کادر جست‌وجو است و فهرست با پیکان پیمایش می‌شود، پس مرورگر هیچ‌وقت
+    خودش چیزی را به دید نمی‌آورد: کاربر پیکان پایین را می‌زد، نشانگر از لبهٔ کادر
+    بیرون می‌رفت و او روی گزینه‌ای می‌ایستاد که نمی‌دید.
+
+    حساب دستی و نه `scrollIntoView`: پنل در پورتال و روی `position: fixed` است و
+    `scrollIntoView` سراغ نیاکان هم می‌رود — یعنی می‌تواند خودِ صفحه را زیر پنل
+    بلغزاند. این‌جا فقط `scrollTop` همین فهرست عوض می‌شود.
+
+    کمترین حرکت لازم: پایین‌رفتن، ردیف را به لبهٔ پایین می‌چسباند و بالارفتن به
+    لبهٔ بالا؛ ردیفی که همین حالا دیده می‌شود، فهرست را تکان نمی‌دهد.
+  */
+  useEffect(() => {
+    if (!open || manage) return;
+
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>('[data-active="true"]');
+    if (!list || !row) return;
+
+    // فاصلهٔ کوچک، تا ردیف به لبه نچسبد و پیدا بودنِ ردیفِ بعدی حس شود.
+    const gap = 6;
+    const top = row.offsetTop - gap;
+    const bottom = row.offsetTop + row.offsetHeight + gap;
+
+    if (top < list.scrollTop) list.scrollTop = Math.max(top, 0);
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight;
+  }, [activeIndex, open, manage, totalRows]);
 
   const close = useCallback(
     (returnFocus: boolean) => {
@@ -536,7 +568,13 @@ export function Select({
                       ? label
                       : (ariaLabel ?? 'فهرست گزینه‌ها')
                   }
-                  className="max-h-64 overflow-y-auto p-1"
+                  /*
+                    `relative`: مرجع `offsetTop` ردیف‌ها باید همین فهرست باشد.
+                    بدون آن، اندازه از پنل بیرونی گرفته می‌شد و حسابِ اسکرول به
+                    اندازهٔ ارتفاع کادر جست‌وجو خطا داشت.
+                  */
+                  className="relative max-h-64 overflow-y-auto p-1"
+                  ref={listRef}
                 >
                   {showClearRow ? (
                     <Row
@@ -723,6 +761,8 @@ function Row({
     <div
       id={id}
       role="option"
+      // قلابِ «ردیف فعال» برای حسابِ اسکرول؛ کلاس ظاهری برای این کار قابل اتکا نیست.
+      data-active={active ? 'true' : undefined}
       aria-selected={selected}
       aria-disabled={disabled ? true : undefined}
       onMouseEnter={onHover}

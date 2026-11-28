@@ -138,7 +138,16 @@ export function CreateInvoiceForm({
   const [vendorId, setVendorId] = useState('');
   const [vendorSearch, setVendorSearch] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [invoiceDate, setInvoiceDate] = useState(todayJalali());
+  /*
+    تاریخ صورتحساب خالی شروع می‌شود و نه روی امروز.
+
+    پیش از این امروز در کادر می‌نشست و فرمی که کاربر تاریخش را ندیده بود، با
+    تاریخِ **ثبت** ذخیره می‌شد نه تاریخِ روی برگهٔ فاکتور. خالی بودن، کاربر را
+    مجبور می‌کند تاریخ را خودش بزند؛ «امروز» هنوز یک کلیک در تقویم است.
+  */
+  const [invoiceDate, setInvoiceDate] = useState('');
+  /** پس از نخستین تلاش ثبت، فیلدهای خالیِ الزامی خطایشان را نشان می‌دهند. */
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
   const [payment, setPayment] = useState<PaymentDraft>(EMPTY_PAYMENT);
@@ -528,9 +537,19 @@ export function CreateInvoiceForm({
 
   const submit = (): void => {
     setMessage(null);
+    setSubmitAttempted(true);
 
-    if (!kind || isoInvoiceDate === null) {
-      setMessage('نوع فاکتور و تاریخ صورتحساب را کامل کنید.');
+    if (isoInvoiceDate === null) {
+      setMessage(
+        invoiceDate.trim() === ''
+          ? 'تاریخ صورتحساب را وارد کنید.'
+          : 'تاریخ صورتحساب شمسی معتبر نیست.',
+      );
+      return;
+    }
+
+    if (!kind) {
+      setMessage('نوع فاکتور را انتخاب کنید.');
       return;
     }
 
@@ -746,7 +765,9 @@ export function CreateInvoiceForm({
                 onChange={(iso) => setInvoiceDate(iso === null ? '' : formatJalali(isoDateToJalali(iso)))}
                 {...(invoiceDate.trim() !== '' && isoInvoiceDate === null
                   ? { error: 'تاریخ شمسی معتبر نیست' }
-                  : {})}
+                  : submitAttempted && invoiceDate.trim() === ''
+                    ? { error: 'تاریخ صورتحساب الزامی است' }
+                    : {})}
               />
             </div>
 
@@ -968,15 +989,6 @@ function safeIso(jalaliText: string): string | null {
   } catch {
     return null;
   }
-}
-
-function todayJalali(): string {
-  const now = new Date();
-  const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`;
-  // با ارقام لاتین، چون همین رشته دوباره خوانده و به سرور تبدیل می‌شود.
-  return formatJalali(isoDateToJalali(iso), { persianDigits: false });
 }
 
 function describeError(error: ApiError): string {
