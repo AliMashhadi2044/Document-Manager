@@ -33,6 +33,7 @@ import {
   type CreateInvoicePayload,
   type InvoiceDetailsPayload,
 } from './invoices.api';
+import { FALLBACK_TAX_RATE_BP } from './tax-fields';
 import {
   ItemsFields,
   emptyItemsDraft,
@@ -42,7 +43,7 @@ import {
   type ItemsDefaults,
   type ItemsDraft,
 } from './items-fields';
-import { UtilityFields, EMPTY_UTILITY, type UtilityDraft } from './utility-fields';
+import { UtilityFields, emptyUtilityDraft, type UtilityDraft } from './utility-fields';
 import { FuelFields, emptyFuelDraft, type FuelDraft } from './fuel-fields';
 import { PaymentFields, EMPTY_PAYMENT, paymentToPayload, type PaymentDraft, type PaymentMethodRef } from './payment-fields';
 import { detailsTotal, type RoundingPolicyRef } from './invoice-preview';
@@ -166,18 +167,34 @@ export function CreateInvoiceForm({
     را با مقدار واقعی دوباره می‌سازد. فرمِ دست‌خورده را دست نمی‌زند، وگرنه نوشتهٔ
     کاربر با رسیدن یک پاسخ شبکه پاک می‌شد.
   */
-  const itemsDefaults: ItemsDefaults = useMemo(
-    () => ({
-      tax: invoiceTaxDefaults(bootstrap.data?.invoiceDefaults ?? DEFAULT_INVOICE_DEFAULTS, null),
-      unitId: defaultIdOf(bootstrap.data?.measurementUnits),
-    }),
+  /*
+    پیش‌فرض مالیات — **یک مقدار برای همهٔ خانواده‌های فاکتور**.
+
+    جداگانه از `itemsDefaults` نگه داشته می‌شود چون فرم انشعابات هم همین را
+    می‌خواهد. تا دیروز هر فرم عدد خودش را داشت و تنظیم سازمان فقط به ردیف‌های
+    کالا می‌رسید.
+  */
+  const defaultTax = useMemo(
+    () => invoiceTaxDefaults(bootstrap.data?.invoiceDefaults ?? DEFAULT_INVOICE_DEFAULTS, null),
     [bootstrap.data],
   );
+  const defaultRateBp = defaultTax.rateBp ?? FALLBACK_TAX_RATE_BP;
 
-  const [itemsDraft, setItemsDraft] = useState<ItemsDraft>(() =>
-    emptyItemsDraft({ tax: { mode: 'PERCENT', rateBp: 1000, amount: '' }, unitId: '' }),
+  const itemsDefaults: ItemsDefaults = useMemo(
+    () => ({ tax: defaultTax, unitId: defaultIdOf(bootstrap.data?.measurementUnits) }),
+    [bootstrap.data, defaultTax],
   );
-  const [utilityDraft, setUtilityDraft] = useState<UtilityDraft>(EMPTY_UTILITY);
+
+  /*
+    نخستین رندل پیش از رسیدن `bootstrap` است، پس هر دو فرم با پیش‌فرضِ خنثی ساخته
+    می‌شوند و اثر پایین‌تر، فرمِ **دست‌نخورده** را با مقدار واقعی بازمی‌سازد.
+  */
+  const [itemsDraft, setItemsDraft] = useState<ItemsDraft>(() =>
+    emptyItemsDraft({ tax: defaultTax, unitId: '' }),
+  );
+  const [utilityDraft, setUtilityDraft] = useState<UtilityDraft>(() =>
+    emptyUtilityDraft(defaultTax),
+  );
   const [fuelDraft, setFuelDraft] = useState<FuelDraft>(() => emptyFuelDraft(documentJalaliYear));
 
   /*
@@ -210,6 +227,14 @@ export function CreateInvoiceForm({
 
     const details = data.details as Record<string, unknown>;
 
+    /*
+      نرخِ بازگشت در فاکتورِ ذخیره‌شده‌ای که حالتش «مبلغ» است.
+
+      آن فاکتور نرخی ندارد (`taxRateBp` در حالت مبلغ باید null باشد)، پس اگر کاربر
+      روی «درصدی» بزند باید روی پیش‌فرض سازمان بنشیند و نه روی عدد ثابت ۱۰٪.
+    */
+    const fallbackRateBp = defaultRateBp;
+
     if (details.kind === 'UTILITY') {
       setUtilityDraft({
         schoolId: String(details.schoolId),
@@ -220,7 +245,7 @@ export function CreateInvoiceForm({
         discountAmount: String(details.discountAmount),
         tax: {
           mode: details.taxMode as 'PERCENT' | 'AMOUNT',
-          rateBp: (details.taxRateBp as number | null) ?? 1000,
+          rateBp: (details.taxRateBp as number | null) ?? fallbackRateBp,
           amount: String(details.taxAmount ?? ''),
         },
         // تأیید تکرار دوباره گرفته می‌شود: شرایط ممکن است از آن زمان عوض شده باشد.
@@ -244,7 +269,7 @@ export function CreateInvoiceForm({
       setItemsDraft({
         invoiceTax: {
           mode: details.taxMode as 'PERCENT' | 'AMOUNT',
-          rateBp: (details.taxRateBp as number | null) ?? 1000,
+          rateBp: (details.taxRateBp as number | null) ?? fallbackRateBp,
           amount: String(details.taxAmount ?? ''),
         },
         items: (details.items as Record<string, unknown>[]).map((item) => ({
@@ -257,7 +282,7 @@ export function CreateInvoiceForm({
           discountAmount: String(item.discountAmount),
           tax: {
             mode: item.taxMode as 'PERCENT' | 'AMOUNT',
-            rateBp: (item.taxRateBp as number | null) ?? 1000,
+            rateBp: (item.taxRateBp as number | null) ?? fallbackRateBp,
             amount: String(item.taxAmount ?? ''),
           },
         })),
@@ -287,7 +312,7 @@ export function CreateInvoiceForm({
     }
 
     setHydrated(true);
-  }, [draft.data, hydrated]);
+  }, [draft.data, hydrated, defaultRateBp]);
 
   /*
     نشاندن پیش‌فرض‌ها روی فرمِ **دست‌نخورده**.
@@ -313,11 +338,21 @@ export function CreateInvoiceForm({
       return untouched ? emptyItemsDraft(itemsDefaults) : current;
     });
 
-    setUtilityDraft((current) =>
-      current.utilityTypeId === ''
-        ? { ...current, utilityTypeId: defaultIdOf(bootstrap.data?.utilityTypes) }
-        : current,
-    );
+    /*
+      انشعابات: هم نوع انشعاب و هم **مالیات**.
+
+      مالیات فقط وقتی جایگزین می‌شود که کاربر هنوز مبلغی نزده باشد — همان سنجهٔ
+      «دست‌نخورده» که برای ردیف‌ها به کار می‌رود. وگرنه نرخی که کاربر خودش عوض
+      کرده بود، با رسیدن یک پاسخ شبکه برمی‌گشت.
+    */
+    setUtilityDraft((current) => ({
+      ...current,
+      utilityTypeId:
+        current.utilityTypeId === ''
+          ? defaultIdOf(bootstrap.data?.utilityTypes)
+          : current.utilityTypeId,
+      tax: current.baseAmount === '' ? itemsDefaults.tax : current.tax,
+    }));
 
     setFuelDraft((current) => ({
       ...current,
@@ -789,6 +824,7 @@ export function CreateInvoiceForm({
                 utilityTypes={reference.utilityTypes}
                 policy={policy}
                 documentId={documentId}
+                defaultRateBp={defaultRateBp}
               />
             ) : null}
 

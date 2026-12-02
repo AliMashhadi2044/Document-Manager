@@ -6,7 +6,7 @@ import { Select } from '../../shared/ui/select';
 import { formatMoney, toPersianDigits } from '../../shared/format/money';
 import { Icon } from '../../shared/ui/icon';
 import { useSchoolSearch, useUtilityDuplicate, type UtilityDuplicate } from './invoices.api';
-import { TaxFields, type TaxDraft } from './tax-fields';
+import { FALLBACK_TAX_RATE_BP, TaxFields, type TaxDraft } from './tax-fields';
 import { SchoolDialog } from '../base-data/school-dialog';
 import { LookupQuickDialog } from '../base-data/lookup-quick-dialog';
 import { safePreview, type RoundingPolicyRef } from './invoice-preview';
@@ -29,16 +29,26 @@ export interface UtilityDraft {
   readonly acknowledgeDuplicate: boolean;
 }
 
-export const EMPTY_UTILITY: UtilityDraft = {
-  schoolId: '',
-  schoolTitle: '',
-  districtTitle: '',
-  utilityTypeId: '',
-  baseAmount: '',
-  discountAmount: '0',
-  tax: { mode: 'PERCENT', rateBp: 1000, amount: '' },
-  acknowledgeDuplicate: false,
-};
+/**
+ * فرم خالی انشعابات.
+ *
+ * مالیات **پارامتر** است و نه عدد ثابت در همین فایل. پیش از این اینجا «درصدی،
+ * ۱۰٪» نوشته شده بود و پیش‌فرض مالیاتِ تنظیمات سازمان — همانی که فاکتور عادی و
+ * ستاد از آن پیروی می‌کنند — به این فرم هرگز نمی‌رسید: سازمانی که نرخش را ۹٪
+ * گذاشته بود، در فاکتور انشعابات همچنان ۱۰٪ می‌دید.
+ */
+export function emptyUtilityDraft(tax: TaxDraft): UtilityDraft {
+  return {
+    schoolId: '',
+    schoolTitle: '',
+    districtTitle: '',
+    utilityTypeId: '',
+    baseAmount: '',
+    discountAmount: '0',
+    tax,
+    acknowledgeDuplicate: false,
+  };
+}
 
 /**
  * فرم فاکتور انشعابات.
@@ -54,11 +64,14 @@ export function UtilityFields({
   utilityTypes,
   policy,
   documentId,
+  defaultRateBp = FALLBACK_TAX_RATE_BP,
 }: {
   draft: UtilityDraft;
   onChange: (next: UtilityDraft) => void;
   utilityTypes: ReadonlyArray<{ id: string; title: string }>;
   policy: RoundingPolicyRef;
+  /** نرخ پیش‌فرض سازمان — برای بازگشت از «مبلغ» به «درصدی». */
+  defaultRateBp?: number;
   /** برای بررسی پرداخت تکراری؛ سال مالی از خودِ سند خوانده می‌شود. */
   documentId: string;
 }): JSX.Element {
@@ -201,6 +214,7 @@ export function UtilityFields({
         draft={draft.tax}
         onChange={(tax) => onChange({ ...draft, tax })}
         label="مالیات و عوارض"
+        defaultRateBp={defaultRateBp}
       />
 
       <dl className="grid gap-3 rounded-md border border-border bg-muted/30 p-4 text-sm sm:grid-cols-4">

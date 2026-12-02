@@ -5,6 +5,14 @@ import { cn } from '../../shared/ui/cn';
 import { HELP_CLASS, LABEL_CLASS, borderClass } from '../../shared/ui/field';
 import { groupDigits, toPersianDigits } from '../../shared/format/money';
 
+/**
+ * نرخِ آخرین پناه، وقتی نه تنظیم سازمان نرخی دارد و نه سال مالی.
+ *
+ * یک جا و نه پخش‌شده در فرم‌ها: پیش از این هر فرم عدد خودش را داشت و فرم
+ * انشعابات همین عدد را **به‌جای** تنظیم سازمان می‌نشاند.
+ */
+export const FALLBACK_TAX_RATE_BP = 1000;
+
 export interface TaxDraft {
   readonly mode: TaxMode;
   /** basis point؛ ۱۰ درصد ⇒ ۱۰۰۰ (ADR-0003). فقط در حالت درصدی معنا دارد. */
@@ -30,11 +38,17 @@ export function TaxFields({
   draft,
   onChange,
   label = 'مالیات',
-  defaultRateBp = 1000,
+  defaultRateBp = FALLBACK_TAX_RATE_BP,
 }: {
   draft: TaxDraft;
   onChange: (next: TaxDraft) => void;
   label?: string;
+  /**
+   * نرخی که بازگشت از «مبلغ» به «درصدی» روی آن می‌نشیند — پیش‌فرض سازمان.
+   *
+   * بدون این، کاربری که یک‌بار روی «ریال» زده بود و برمی‌گشت، ۱۰٪ می‌گرفت حتی
+   * اگر سازمان نرخ دیگری تنظیم کرده بود.
+   */
   defaultRateBp?: number;
 }): JSX.Element {
   const inputId = useId();

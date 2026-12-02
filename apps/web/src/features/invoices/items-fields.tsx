@@ -15,7 +15,7 @@ import { Select } from '../../shared/ui/select';
 import { Icon } from '../../shared/ui/icon';
 import { LookupQuickDialog } from '../base-data/lookup-quick-dialog';
 import { formatMoney, toPersianDigits } from '../../shared/format/money';
-import { TaxFields, type TaxDraft } from './tax-fields';
+import { FALLBACK_TAX_RATE_BP, TaxFields, type TaxDraft } from './tax-fields';
 import { safePreview, type RoundingPolicyRef } from './invoice-preview';
 
 export interface ItemDraft {
@@ -55,10 +55,11 @@ export function invoiceTaxDefaults(
   return {
     mode: defaults.taxMode,
     // نرخِ تنظیم‌شده، وگرنه نرخ سال مالی، وگرنه ۱۰٪ — همان ترتیبی که کاربر انتظار دارد.
-    rateBp: defaults.taxRateBp ?? fiscalRateBp ?? 1000,
+    rateBp: defaults.taxRateBp ?? fiscalRateBp ?? FALLBACK_TAX_RATE_BP,
     amount: defaults.taxMode === 'AMOUNT' ? defaults.taxAmount : '',
   };
 }
+
 
 export function emptyItemsDraft(defaults: ItemsDefaults): ItemsDraft {
   return {
@@ -109,6 +110,14 @@ export function ItemsFields({
 }): JSX.Element {
   const perLineTax = policy.scope === 'LINE';
   const preview = safePreview(() => computePreview(draft, policy));
+
+  /*
+    نرخی که بازگشت از «مبلغ» به «درصدی» روی آن می‌نشیند.
+
+    از همان پیش‌فرضی می‌آید که ردیف اول با آن ساخته شد؛ `invoiceTaxDefaults` نرخ را
+    حتی در حالت «مبلغ» هم پر می‌کند، دقیقاً برای همین لحظه.
+  */
+  const defaultRateBp = defaults.tax.rateBp ?? FALLBACK_TAX_RATE_BP;
 
   /** واحدِ تازه برای **کدام ردیف** ساخته می‌شود؛ `null` یعنی گفت‌وگو بسته است. */
   const [unitFor, setUnitFor] = useState<number | null>(null);
@@ -283,6 +292,7 @@ export function ItemsFields({
                         label="مالیات ردیف"
                         draft={item.tax}
                         onChange={(tax) => update(draft, onChange, index, { tax })}
+                        defaultRateBp={defaultRateBp}
                       />
                     </div>
                   ) : null}
@@ -322,6 +332,7 @@ export function ItemsFields({
           label="مالیات کل فاکتور"
           draft={draft.invoiceTax}
           onChange={(invoiceTax) => onChange({ ...draft, invoiceTax })}
+          defaultRateBp={defaultRateBp}
         />
       )}
 
